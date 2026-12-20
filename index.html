@@ -63,6 +63,7 @@ details summary{cursor:pointer;color:var(--mut)}
 <label>Fin<input type="time" id="h2" value="18:00"></label>
 <label>Pause de<input type="time" id="p1" value="12:30"></label>
 <label>Pause à<input type="time" id="p2" value="13:30"></label>
+<label id="lv" style="display:none">Voix de l’alarme<select id="voix"><option value="1.2">Femme</option><option value="0.75">Homme</option></select></label>
 </div></details>
 </div>
 
@@ -228,18 +229,17 @@ setInterval(function(){render();tick()},15000);
 <script>
 (function(){
 var C=window.Capacitor;if(!C||!C.isNativePlatform||!C.isNativePlatform())return;
-var LN=C.Plugins.LocalNotifications,ready=false,last=null;
+var LN=C.Plugins.LocalNotifications,VA=C.Plugins.VoiceAlarm,ready=false,last=null;
 armed=false;bgOn=false;
-$("alarm").style.display="none";$("bg").style.display="none";
+$("alarm").style.display="none";$("bg").style.display="none";$("lv").style.display="";
+var vs=$("voix");vs.value=S.cfg.voix||"1.2";
+vs.onchange=function(){S.cfg.voix=vs.value;save();last=null;sync()};
 function hash(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h)%2000000000+1}
-function say(n){var e=n&&n.extra;if(e)speak("Il est "+e.say+". C’est l’heure de : "+e.task+".")}
 async function init(){
  try{
   var p=await LN.requestPermissions();
   try{var e=await LN.checkExactNotificationSetting();if(e.exact_alarm!=="granted")await LN.changeExactNotificationSetting()}catch(x){}
-  await LN.createChannel({id:"alarme",name:"Alarmes de tâches",importance:5,visibility:1,vibration:true});
-  LN.addListener("localNotificationReceived",say);
-  LN.addListener("localNotificationActionPerformed",function(a){say(a.notification)});
+  try{var pend=await LN.getPending();if(pend.notifications.length)await LN.cancel({notifications:pend.notifications})}catch(x){}
   ready=p.display==="granted";
  }catch(e){}
 }
@@ -251,19 +251,20 @@ async function sync(){
    if(t.done||!t.slot)return;
    var p=t.slot.k.split("-"),at=new Date(+p[0],+p[1]-1,+p[2],0,t.slot.s,0);
    if(at.getTime()<=now)return;
-   items.push({id:hash(t.id+t.slot.k+t.slot.s),title:"⏰ "+hm(t.slot.s)+" — C’est l’heure !",body:t.titre,schedule:{at:at,allowWhileIdle:true},channelId:"alarme",extra:{task:t.titre,say:sayTime(at)}});
+   items.push({id:hash(t.id+t.slot.k+t.slot.s),at:at.getTime(),title:"⏰ "+hm(t.slot.s)+" — C’est l’heure !",body:t.titre,text:"Il est "+sayTime(at)+". C’est l’heure de : "+t.titre+"."});
   });
-  var sig=items.map(function(i){return i.id}).join(",");
+  var sig=items.map(function(i){return i.id+":"+i.at}).join(",")+"|"+vs.value;
   if(sig===last)return;last=sig;
-  var pend=await LN.getPending();
-  if(pend.notifications.length)await LN.cancel({notifications:pend.notifications});
-  if(items.length)await LN.schedule({notifications:items});
+  await VA.schedule({alarms:items,pitch:parseFloat(vs.value)});
  }catch(e){}
 }
+$("test").onclick=function(){
+ var d=new Date(Date.now()+5000);
+ VA.schedule({alarms:[{id:7,at:d.getTime(),title:"Test",body:"Test de la voix",text:"Il est "+sayTime(d)+". C’est l’heure de : test de la voix."}],pitch:parseFloat(vs.value)});
+ last=null;setTimeout(sync,10000)};
 var _r=render;render=function(){_r();sync()};
 init().then(sync);
 })();
 </script>
-
 </body>
 </html>
