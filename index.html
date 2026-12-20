@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Planificateur intelligent</title>
+<meta name="claude:search" content="Gestionnaire de tâches qui planifie automatiquement. On ajoute des tâches avec durée, priorité et échéance, et l’application propose un planning horaire pour la journée et un planning pour la semaine. Thème sombre ou clair, interface en français.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#6b6a64;--ac:#5b4bdb;--bd:#e3e1da;--hi:#e5484d;--me:#e8a317;--lo:#2e9e6b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15151a;--card:#1f1f27;--tx:#f0efe9;--mut:#9a99a3;--ac:#8b7dff;--bd:#33333f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15151a;--card:#1f1f27;--tx:#f0efe9;--mut:#9a99a3;--ac:#8b7dff;--bd:#33333f;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input,select,button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:9px 10px}
+input[type=text]{flex:1 1 100%}
+label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:3px;flex:1 1 110px}
+button{cursor:pointer}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.blk{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:10px;border-left:4px solid var(--ac);background:var(--bg);margin-bottom:8px}
+.blk.haute{border-color:var(--hi)}.blk.moyenne{border-color:var(--me)}.blk.basse{border-color:var(--lo)}
+.blk.done{opacity:.5;text-decoration:line-through}
+.t{font-variant-numeric:tabular-nums;color:var(--mut);min-width:96px;font-size:13px}
+.pause{color:var(--mut);font-size:13px;text-align:center;padding:6px;border:1px dashed var(--bd);border-radius:10px;margin-bottom:8px}
+.late{color:var(--hi);font-size:12px;font-weight:600}
+.grow{flex:1}
+.x{padding:2px 8px}
+.week{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.week h3{margin:0 0 8px;font-size:14px;text-transform:capitalize}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.nav b{text-transform:capitalize}
+.empty{color:var(--mut);text-align:center;padding:16px}
+details summary{cursor:pointer;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<h1>🗓️ Planificateur intelligent</h1>
+<p class="sub">Ajoute tes tâches, l’application choisit quand les faire.</p>
+
+<div class="card">
+<div class="row">
+<input type="text" id="titre" placeholder="Nouvelle tâche (ex. Préparer le stock boutique)">
+<label>Durée
+<select id="duree"><option value="15">15 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60" selected>1 h</option><option value="90">1 h 30</option><option value="120">2 h</option><option value="180">3 h</option></select></label>
+<label>Priorité
+<select id="prio"><option value="haute">Haute</option><option value="moyenne" selected>Moyenne</option><option value="basse">Basse</option></select></label>
+<label>Échéance (optionnel)
+<input type="date" id="ech"></label>
+</div>
+<div class="row" style="margin-top:10px"><button class="p" id="add">Ajouter et planifier</button><button id="alarm">🔕 Alarme vocale : désactivée</button><button id="test">🔊 Tester la voix</button><button id="bg">🛡️ Mode arrière-plan : désactivé</button></div>
+<div class="sub" style="margin:8px 0 0;font-size:12px">Garde cet onglet ouvert et le son activé : à l’heure de chaque tâche, l’application sonne puis dit la tâche et l’heure.</div>
+<details style="margin-top:10px"><summary>Mes horaires de travail</summary>
+<div class="row" style="margin-top:8px">
+<label>Début<input type="time" id="h1" value="08:00"></label>
+<label>Fin<input type="time" id="h2" value="18:00"></label>
+<label>Pause de<input type="time" id="p1" value="12:30"></label>
+<label>Pause à<input type="time" id="p2" value="13:30"></label>
+</div></details>
+</div>
+
+<div id="ban" class="card" style="display:none;font-weight:600;cursor:pointer" title="Fermer"></div>
+<div class="tabs"><button id="tj" class="on">Journée</button><button id="ts">Semaine</button><button id="tl">Liste</button></div>
+<div id="vue"></div>
+</main>
+<script>
+var S={tasks:[],cfg:{h1:"08:00",h2:"18:00",p1:"12:30",p2:"13:30"}};
+var view="j",off=0,BUF=10;
+var $=function(i){return document.getElementById(i)};
+try{var raw=localStorage.getItem("plan_v1");if(raw){var o=JSON.parse(raw);if(o&&o.tasks)S=o}}catch(e){}
+function save(){try{localStorage.setItem("plan_v1",JSON.stringify(S))}catch(e){}}
+function mins(s){var a=s.split(":");return +a[0]*60+ +a[1]}
+function hm(m){m=Math.round(m);return String(Math.floor(m/60)).padStart(2,"0")+"h"+String(m%60).padStart(2,"0")}
+function ds(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function addDays(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x}
+function nom(d,l){return d.toLocaleDateString("fr-FR",{weekday:l?"long":"short",day:"numeric",month:l?"long":"short"})}
+function plan(){
+ var A=mins(S.cfg.h1),B=mins(S.cfg.h2),P1=mins(S.cfg.p1),P2=mins(S.cfg.p2);
+ var now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+ var nowM=Math.ceil((now.getHours()*60+now.getMinutes())/15)*15;
+ var days=[];
+ for(var i=0;i<21;i++){var d=addDays(today,i);days.push({key:ds(d),from:i==0?Math.max(A,nowM):A,items:[]})}
+ var pw={haute:0,moyenne:1,basse:2};
+ var todo=S.tasks.filter(function(t){return !t.done}).sort(function(a,b){
+  var ea=a.ech||"9999",eb=b.ech||"9999";
+  if(ea!=eb)return ea<eb?-1:1;
+  if(pw[a.prio]!=pw[b.prio])return pw[a.prio]-pw[b.prio];
+  return a.duree-b.duree});
+ function place(day,dur){
+  var t=day.from,ch=true;
+  while(ch){ch=false;
+   if(t>=P1&&t<P2){t=P2;ch=true}
+   if(t<P1&&t+dur>P1){t=P2;ch=true}
+   for(var k=0;k<day.items.length;k++){var q=day.items[k];if(t<q.end+BUF&&t+dur+BUF>q.start){t=q.end+BUF;ch=true}}
+   if(t+dur>B)return null}
+  return t}
+ var free=[],real=now.getHours()*60+now.getMinutes();
+ todo.forEach(function(task){
+  var s=task.slot,di=-1;
+  if(s){for(var i=0;i<days.length;i++)if(days[i].key==s.k)di=i;
+   if(di==0&&s.s+ +task.duree<=real)di=-1}
+  if(di>=0)days[di].items.push({task:task,start:s.s,end:s.s+ +task.duree,late:!!s.l});
+  else{delete task.slot;free.push(task)}
+ });
+ free.forEach(function(task){
+  var ok=false;
+  for(var pass=0;pass<2&&!ok;pass++){
+   for(var i=0;i<days.length&&!ok;i++){
+    if(pass==0&&task.ech&&days[i].key>task.ech)break;
+    var t=place(days[i],+task.duree);
+    if(t!==null){days[i].items.push({task:task,start:t,end:t+ +task.duree,late:pass==1});task.slot={k:days[i].key,s:t,l:pass==1};ok=true}
+   }}
+ });
+ save();
+ return {days:days,A:A,B:B,P1:P1,P2:P2,all:todo};
+}
+function blk(it){
+ var t=it.task;
+ return '<div class="blk '+t.prio+'"><div class="t">'+hm(it.start)+' – '+hm(it.end)+'</div><div class="grow"><div>'+esc(t.titre)+'</div>'+(it.late?'<div class="late">Dépasse l’échéance</div>':'')+'</div><button class="x" data-ok="'+t.id+'" title="Terminée">✓</button></div>'}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function render(){
+ var R=plan(),v=$("vue"),h="";
+ ["tj","ts","tl"].forEach(function(i){$(i).className=(i=="tj"&&view=="j")||(i=="ts"&&view=="s")||(i=="tl"&&view=="l")?"on":""});
+ if(view=="j"){
+  var d=addDays(new Date(),off),day=R.days[Math.min(Math.max(off,0),20)];
+  h+='<div class="nav"><button id="pv">←</button><b>'+nom(d,true)+'</b><button id="nx">→</button></div>';
+  if(!day.items.length)h+='<div class="empty card">Rien de prévu ce jour-là.</div>';
+  else{
+   var items=day.items.slice().sort(function(a,b){return a.start-b.start}),shown=false;
+   items.forEach(function(it){
+    if(!shown&&it.start>=R.P2){h+='<div class="pause">🍽️ Pause '+hm(R.P1)+' – '+hm(R.P2)+'</div>';shown=true}
+    h+=blk(it)});
+   if(!shown)h+='<div class="pause">🍽️ Pause '+hm(R.P1)+' – '+hm(R.P2)+'</div>';
+  }
+ }else if(view=="s"){
+  h+='<div class="week">';
+  R.days.slice(0,7).forEach(function(day,i){
+   var d=addDays(new Date(),i);
+   h+='<div class="card"><h3>'+nom(d,false)+'</h3>';
+   if(!day.items.length)h+='<div class="empty">Libre</div>';
+   day.items.sort(function(a,b){return a.start-b.start}).forEach(function(it){h+=blk(it)});
+   h+='</div>'});
+  h+='</div>';
+ }else{
+  if(!S.tasks.length)h+='<div class="empty card">Aucune tâche pour l’instant.</div>';
+  S.tasks.forEach(function(t){
+   h+='<div class="blk '+t.prio+(t.done?' done':'')+'"><div class="grow">'+esc(t.titre)+'<div class="t">'+t.duree+' min'+(t.ech?' · avant le '+t.ech:'')+'</div></div><button class="x" data-ok="'+t.id+'">'+(t.done?'↺':'✓')+'</button><button class="x" data-del="'+t.id+'">🗑</button></div>'});
+ }
+ var unplaced=R.all.length-R.days.reduce(function(n,d){return n+d.items.length},0);
+ if(unplaced>0)h+='<div class="card late">'+unplaced+' tâche(s) ne tiennent pas dans les 3 prochaines semaines. Raccourcis-les ou élargis tes horaires.</div>';
+ v.innerHTML=h;
+}
+$("add").onclick=function(){
+ var t=$("titre").value.trim();if(!t){$("titre").focus();return}
+ S.tasks.push({id:Date.now()+""+Math.floor(Math.random()*1000),titre:t,duree:+$("duree").value,prio:$("prio").value,ech:$("ech").value,done:false});
+ $("titre").value="";save();render()};
+$("titre").onkeydown=function(e){if(e.key=="Enter")$("add").click()};
+["h1","h2","p1","p2"].forEach(function(k){
+ $(k).value=S.cfg[k];
+ $(k).onchange=function(){S.cfg[k]=$(k).value;save();render()}});
+$("tj").onclick=function(){view="j";render()};
+$("ts").onclick=function(){view="s";render()};
+$("tl").onclick=function(){view="l";render()};
+$("vue").onclick=function(e){
+ var t=e.target;
+ if(t.id=="pv"){off=Math.max(0,off-1);render();return}
+ if(t.id=="nx"){off=Math.min(20,off+1);render();return}
+ var ok=t.getAttribute("data-ok"),del=t.getAttribute("data-del");
+ if(ok){S.tasks.forEach(function(x){if(x.id==ok)x.done=!x.done});save();render()}
+ if(del){S.tasks=S.tasks.filter(function(x){return x.id!=del});save();render()}};
+var armed=false,fired={};
+try{armed=localStorage.getItem("plan_alarm")=="1"}catch(e){}
+function speak(txt){
+ try{var u=new SpeechSynthesisUtterance(txt);u.lang="fr-FR";u.rate=0.95;
+  var vs=speechSynthesis.getVoices().filter(function(v){return v.lang&&v.lang.indexOf("fr")==0});
+  if(vs.length)u.voice=vs[0];
+  speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+function beep(){try{var C=window.AudioContext||window.webkitAudioContext,c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=0.2;o.start();setTimeout(function(){o.stop();c.close()},400)}catch(e){}}
+function sayTime(d){var h=d.getHours(),m=d.getMinutes();return h+" heures"+(m?" "+m:"")}
+function ring(task,d){
+ beep();
+ var msg="Il est "+sayTime(d)+". C’est l’heure de : "+task.titre+".";
+ setTimeout(function(){speak(msg)},500);
+ var b=$("ban");b.textContent="⏰ "+hm(d.getHours()*60+d.getMinutes())+" — "+task.titre;b.style.display="block";if(bgOn)notify(task,d)}
+function tick(){
+ if(!armed)return;
+ var d=new Date(),k=ds(d),m=d.getHours()*60+d.getMinutes();
+ S.tasks.forEach(function(t){
+  if(t.done||!t.slot||t.slot.k!=k)return;
+  var id=t.id+"|"+k+"|"+t.slot.s;
+  if(!fired[id]&&m>=t.slot.s&&m<t.slot.s+ +t.duree){fired[id]=1;ring(t,d)}
+ });
+}
+function updAlarm(){$("alarm").textContent=armed?"🔔 Alarme vocale : activée":"🔕 Alarme vocale : désactivée";$("alarm").className=armed?"p":""}
+$("alarm").onclick=function(){
+ armed=!armed;
+ try{localStorage.setItem("plan_alarm",armed?"1":"0")}catch(e){}
+ updAlarm();
+ if(armed){beep();setTimeout(function(){speak("Alarme vocale activée.")},500)}};
+$("test").onclick=function(){var d=new Date();beep();setTimeout(function(){speak("Il est "+sayTime(d)+". C’est l’heure de : test de la voix.")},500)};
+$("ban").onclick=function(){this.style.display="none"};
+var bgOn=false,wl=null,ac=null,keep=null;
+function notify(task,d){try{if(window.Notification&&Notification.permission=="granted"){new Notification("⏰ "+hm(d.getHours()*60+d.getMinutes())+" — "+task.titre,{body:"C’est l’heure de : "+task.titre,requireInteraction:true,tag:"plan-"+task.id})}}catch(e){}}
+async function lock(){try{if(navigator.wakeLock)wl=await navigator.wakeLock.request("screen")}catch(e){}}
+async function startBg(){
+ try{if(window.Notification&&Notification.permission=="default")await Notification.requestPermission()}catch(e){}
+ await lock();
+ try{var C=window.AudioContext||window.webkitAudioContext;ac=new C();var o=ac.createOscillator(),g=ac.createGain();g.gain.value=0.0001;o.connect(g);g.connect(ac.destination);o.start();keep=o}catch(e){}}
+function stopBg(){try{if(wl)wl.release()}catch(e){}wl=null;try{if(keep)keep.stop();if(ac)ac.close()}catch(e){}keep=null;ac=null}
+function updBg(){$("bg").textContent=bgOn?"🛡️ Mode arrière-plan : activé":"🛡️ Mode arrière-plan : désactivé";$("bg").className=bgOn?"p":""}
+$("bg").onclick=async function(){
+ bgOn=!bgOn;
+ if(bgOn){if(!armed)$("alarm").click();await startBg()}else stopBg();
+ updBg()};
+document.addEventListener("visibilitychange",function(){if(bgOn&&!document.hidden)lock()});
+updBg();
+updAlarm();
+render();
+setInterval(function(){render();tick()},15000);
+</script>
+<script>
+(function(){
+var C=window.Capacitor;if(!C||!C.isNativePlatform||!C.isNativePlatform())return;
+var LN=C.Plugins.LocalNotifications,ready=false,last=null;
+armed=false;bgOn=false;
+$("alarm").style.display="none";$("bg").style.display="none";
+function hash(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h)%2000000000+1}
+function say(n){var e=n&&n.extra;if(e)speak("Il est "+e.say+". C’est l’heure de : "+e.task+".")}
+async function init(){
+ try{
+  var p=await LN.requestPermissions();
+  try{var e=await LN.checkExactNotificationSetting();if(e.exact_alarm!=="granted")await LN.changeExactNotificationSetting()}catch(x){}
+  await LN.createChannel({id:"alarme",name:"Alarmes de tâches",importance:5,visibility:1,vibration:true});
+  LN.addListener("localNotificationReceived",say);
+  LN.addListener("localNotificationActionPerformed",function(a){say(a.notification)});
+  ready=p.display==="granted";
+ }catch(e){}
+}
+async function sync(){
+ if(!ready)return;
+ try{
+  var items=[],now=Date.now();
+  S.tasks.forEach(function(t){
+   if(t.done||!t.slot)return;
+   var p=t.slot.k.split("-"),at=new Date(+p[0],+p[1]-1,+p[2],0,t.slot.s,0);
+   if(at.getTime()<=now)return;
+   items.push({id:hash(t.id+t.slot.k+t.slot.s),title:"⏰ "+hm(t.slot.s)+" — C’est l’heure !",body:t.titre,schedule:{at:at,allowWhileIdle:true},channelId:"alarme",extra:{task:t.titre,say:sayTime(at)}});
+  });
+  var sig=items.map(function(i){return i.id}).join(",");
+  if(sig===last)return;last=sig;
+  var pend=await LN.getPending();
+  if(pend.notifications.length)await LN.cancel({notifications:pend.notifications});
+  if(items.length)await LN.schedule({notifications:items});
+ }catch(e){}
+}
+var _r=render;render=function(){_r();sync()};
+init().then(sync);
+})();
+</script>
+
+</body>
+</html>
