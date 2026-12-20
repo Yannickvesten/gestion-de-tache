@@ -21,6 +21,13 @@ jobs:
       - name: Permissions alarmes
         run: |
           sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+      - name: Voix native
+        run: |
+          D=android/app/src/main/java/com/yannick/planificateur
+          mkdir -p $D
+          cp MainActivity.java VoiceAlarmPlugin.java AlarmReceiver.java $D/
+          sed -i 's#<application#<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</application>#<receiver android:name=".AlarmReceiver" android:exported="false"/>\n    </application>#' android/app/src/main/AndroidManifest.xml
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
